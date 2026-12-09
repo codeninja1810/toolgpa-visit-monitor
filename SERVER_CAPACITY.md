@@ -39,12 +39,15 @@
 - Successful vendor checks: 0
 - Server deployment: not started
 
-## Selected Contabo capacity
+## Contabo capacity decision
 
-- Recommended plan: Cloud VPS 8 (2026), Linux, EU
-- Capacity observed: 8 CPU cores, 24 GB RAM, 300 GB SSD
-- Fit: comfortably exceeds the preferred production requirement
-- Alternate plan: Cloud VPS 4 provides 4 vCPUs, 8 GB RAM and 100 GB SSD,
-  meeting the minimum but with less browser-concurrency headroom
-- Existing named `rcptcheck` verifier servers should remain isolated from this job
-- No account identifiers or server IP addresses are stored in this repository
+- The observed Cloud VPS 8 hosts the production ToolGPA website and is explicitly
+  excluded from browser-monitor deployment, despite having sufficient capacity.
+- Cloud VPS 4 provides 4 vCPUs, 8 GB RAM and 100 GB SSD, meeting the minimum with
+  less browser-concurrency headroom.
+- The unnamed Cloud VPS 4 is only a candidate after confirming that it has no
+  existing application or operational role.
+- Existing named `rcptcheck` verifier servers should remain isolated from this job.
+- Preferred deployment: a separate unused VPS or a newly provisioned Cloud VPS 4+
+  dedicated to the monitor.
+- No account identifiers or server IP addresses are stored in this repository.
