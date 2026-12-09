@@ -1,0 +1,57 @@
+name: Synthetic website monitor
+
+on:
+  workflow_dispatch:
+    inputs:
+      count:
+        description: Unique ToolGPA Visit links in this run
+        required: true
+        default: "5"
+      slot:
+        description: Rotation slot for this run
+        required: true
+        default: "0"
+  schedule:
+    # Two cloud-only batches daily. Scheduled Actions can be delayed.
+    - cron: "17 2 * * *"
+    - cron: "43 14 * * *"
+
+concurrency:
+  group: synthetic-website-monitor
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  monitor:
+    if: github.event_name == 'workflow_dispatch' || vars.ENABLE_SCHEDULE == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      NAVIGATION_TIMEOUT_MS: "20000"
+      UTM_SOURCE: toolgpa
+      DWELL_MS: "30000"
+      SLOTS_PER_DAY: "2"
+      BATCH_COUNT: ${{ github.event_name == 'workflow_dispatch' && inputs.count || '40' }}
+      BATCH_SLOT: ${{ github.event_name == 'workflow_dispatch' && inputs.slot || (github.event.schedule == '43 14 * * *' && '1' || '0') }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium
+      - name: Validate configuration
+        run: npm run check
+      - name: Verify ToolGPA outbound visits
+        run: npm run outbound
+      - name: Keep failure evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: synthetic-monitor-${{ github.run_id }}
+          path: artifacts/
+          retention-days: 7
+          if-no-files-found: ignore

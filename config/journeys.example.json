@@ -1,0 +1,18 @@
+[
+  {
+    "name": "primary-navigation",
+    "path": "/",
+    "click": "a[href='/all-tools']",
+    "expect": {
+      "urlContains": "/all-tools"
+    }
+  },
+  {
+    "name": "search-open",
+    "path": "/",
+    "click": "button[aria-label*='Search' i]",
+    "expect": {
+      "visible": "input[type='search']"
+    }
+  }
+]

@@ -1,0 +1,75 @@
+# Synthetic Click Monitor
+
+Runs approved, same-site browser interactions at an even daily rate. The default is
+1,000 interactions per UTC day (one roughly every 86 seconds). This is functional
+monitoring, not traffic generation or load testing.
+
+## Safety boundaries
+
+- Only exact hosts in `ALLOWED_HOSTS` may be opened as top-level pages.
+- Selectors containing advertising, affiliate, checkout, purchase, subscription,
+  or payment terms are rejected.
+- Do not configure Google results, advertisements, third-party sites, real payments,
+  or referral impersonation.
+
+## Setup
+
+```bash
+npm install
+npx playwright install chromium
+cp .env.example .env
+```
+
+Export the values from `.env` through your process manager or deployment platform,
+then replace `config/journeys.example.json` with selectors for the site you own.
+
+Run one journey while configuring:
+
+```bash
+npm run once
+```
+
+Run continuously:
+
+```bash
+npm start
+```
+
+Run a finite batch (used by cloud schedulers):
+
+```bash
+node src/index.js --count 250
+```
+
+Results are appended to `artifacts/results.jsonl`. Failed runs also receive a
+screenshot under `artifacts/failures/`.
+
+## Analytics caution
+
+This runner deliberately adds no query-string or custom-header test markers. When
+used against production, its activity may therefore appear in analytics. Prefer a
+staging environment, a dedicated test account, or an authorized fixed-IP runner
+that the site owner can exclude. The runner does not include stealth, referral
+impersonation, or bot-detection evasion.
+
+When `UTM_SOURCE` is configured, the runner adds that truthful attribution to each
+starting URL. The supplied example uses `utm_source=toolgpa`. It does not add a
+medium or campaign unless those are implemented and explicitly configured later.
+
+## Free, laptop-independent GitHub schedule
+
+`.github/workflows/synthetic-monitor.yml` runs two cloud-only batches of 40 unique
+ToolGPA outbound Visit-link checks each day. Each check opens the listing, requires
+the live Visit link to contain `utm_source=toolgpa`, clicks it, records redirects,
+confirms meaningful content rendered, scrolls the destination and waits 30 seconds.
+It never clicks anything on the destination website. Before enabling it:
+
+1. Run the workflow manually with 5 links and inspect the artifact.
+2. Confirm the live ToolGPA Visit links contain the expected UTM attribution.
+3. Set the repository variable `ENABLE_SCHEDULE=true` only after the small
+   validation succeeds. Scheduled events are skipped until that variable exists.
+
+The workflow has a 30-minute ceiling per batch. At 80 unique links per day, the
+current 7,723-tool directory completes a rotation in roughly 97 days. A 1,000-link
+daily run with a 30-second dwell would require more than eight browser-hours per day
+and is not compatible with the intended free runner.

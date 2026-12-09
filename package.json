@@ -1,0 +1,16 @@
+{
+  "name": "synthetic-click-monitor",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "start": "node src/index.js",
+    "once": "node src/index.js --once",
+    "batch": "node src/index.js --count 250",
+    "outbound": "node src/outbound-monitor.js",
+    "check": "node --check src/index.js && node --check src/config.js && node --check src/runner.js && node --check src/outbound-monitor.js"
+  },
+  "dependencies": {
+    "playwright": "^1.56.1"
+  }
+}
