@@ -38,3 +38,13 @@
 - Recurring schedule: disabled
 - Successful vendor checks: 0
 - Server deployment: not started
+
+## Selected Contabo capacity
+
+- Recommended plan: Cloud VPS 8 (2026), Linux, EU
+- Capacity observed: 8 CPU cores, 24 GB RAM, 300 GB SSD
+- Fit: comfortably exceeds the preferred production requirement
+- Alternate plan: Cloud VPS 4 provides 4 vCPUs, 8 GB RAM and 100 GB SSD,
+  meeting the minimum but with less browser-concurrency headroom
+- Existing named `rcptcheck` verifier servers should remain isolated from this job
+- No account identifiers or server IP addresses are stored in this repository
