@@ -7,6 +7,8 @@ Wants=network-online.target
 [Service]
 Type=oneshot
 WorkingDirectory=/opt/toolgpa-visit-monitor
+ExecStartPre=/usr/bin/mkdir -p /opt/toolgpa-visit-monitor/artifacts/failures
+ExecStartPre=/usr/bin/find /opt/toolgpa-visit-monitor/artifacts/failures -type f -name "*.png" -mtime +14 -delete
 ExecStart=/usr/bin/docker compose run --rm monitor
 Nice=10
 IOSchedulingClass=best-effort

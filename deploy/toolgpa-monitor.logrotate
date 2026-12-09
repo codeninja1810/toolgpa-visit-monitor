@@ -1,0 +1,9 @@
+/opt/toolgpa-visit-monitor/artifacts/outbound-results.jsonl {
+    size 100M
+    rotate 12
+    compress
+    delaycompress
+    missingok
+    notifempty
+    copytruncate
+}

@@ -30,6 +30,10 @@ const dwellMs = integer("DWELL_MS", 30000, 5000, 120000);
 const timeoutMs = integer("NAVIGATION_TIMEOUT_MS", 20000, 5000, 60000);
 const utmSource = process.env.UTM_SOURCE?.trim() || "toolgpa";
 
+function isToolgpaAttribution(value) {
+  return value === utmSource || /^toolgpa(?:\.com)?$/i.test(value ?? "");
+}
+
 async function fetchText(url) {
   const response = await fetch(url, { signal: AbortSignal.timeout(timeoutMs) });
   if (!response.ok) throw new Error(`Sitemap returned ${response.status}: ${url}`);
@@ -151,8 +155,9 @@ async function verifyOne(browser, listingUrl) {
     const outbound = new URL(rawHref, listingUrl);
     result.outboundUrl = outbound.href;
     if (outbound.origin === TOOLGPA_ORIGIN) throw new Error("Visit link is not external");
-    result.utmWasPresent = outbound.searchParams.get("utm_source") === utmSource;
-    outbound.searchParams.set("utm_source", utmSource);
+    result.originalUtmSource = outbound.searchParams.get("utm_source");
+    result.utmWasPresent = isToolgpaAttribution(result.originalUtmSource);
+    if (!result.utmWasPresent) outbound.searchParams.set("utm_source", utmSource);
     result.clickedUrl = outbound.href;
     await visit.evaluate((element, href) => { element.href = href; }, outbound.href);
     releaseDomain = await acquireDomain(outbound.hostname);
@@ -166,6 +171,16 @@ async function verifyOne(browser, listingUrl) {
 
     result.finalUrl = destination.url();
     result.redirectChain = documentRequests;
+    result.utmCarried = documentRequests.some((requestUrl) => {
+      try {
+        const request = new URL(requestUrl);
+        return request.origin !== TOOLGPA_ORIGIN
+          && isToolgpaAttribution(request.searchParams.get("utm_source"));
+      } catch {
+        return false;
+      }
+    });
+    if (!result.utmCarried) throw new Error("ToolGPA UTM attribution was not carried to the destination");
     result.title = await destination.title();
     result.bodyCharacters = await destination.locator("body").innerText().then((text) => text.trim().length);
     if (result.bodyCharacters < 100) throw new Error("Destination rendered too little visible content");

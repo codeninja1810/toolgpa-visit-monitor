@@ -2,7 +2,7 @@ services:
   monitor:
     build: .
     environment:
-      BATCH_COUNT: "2575"
+      BATCH_COUNT: "2700"
       BATCH_SLOT: "0"
       SLOTS_PER_DAY: "1"
       CONCURRENCY: "2"

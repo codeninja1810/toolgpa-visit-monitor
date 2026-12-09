@@ -2,5 +2,4 @@ node_modules/
 artifacts/
 .env
 SERVER_AUDIT_PRIVATE.md
-artifacts/
 
