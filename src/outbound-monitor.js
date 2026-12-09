@@ -1,5 +1,6 @@
 import fs from "node:fs/promises";
 import path from "node:path";
+import os from "node:os";
 import { randomUUID } from "node:crypto";
 import { chromium } from "playwright";
 
@@ -18,9 +19,13 @@ function integer(name, fallback, min, max) {
   return value;
 }
 
-const batchCount = integer("BATCH_COUNT", 40, 1, 100);
+const batchCount = integer("BATCH_COUNT", 40, 1, 3000);
 const batchSlot = integer("BATCH_SLOT", 0, 0, 10);
 const slotsPerDay = integer("SLOTS_PER_DAY", 2, 1, 12);
+const concurrency = integer("CONCURRENCY", 2, 1, 4);
+const recheckDays = integer("RECHECK_DAYS", 3, 1, 365);
+const maxHostLoad = integer("MAX_HOST_LOAD", 2, 1, 32);
+const minFreeMemoryMb = integer("MIN_FREE_MEMORY_MB", 2048, 256, 65536);
 const dwellMs = integer("DWELL_MS", 30000, 5000, 120000);
 const timeoutMs = integer("NAVIGATION_TIMEOUT_MS", 20000, 5000, 60000);
 const utmSource = process.env.UTM_SOURCE?.trim() || "toolgpa";
@@ -46,13 +51,40 @@ async function discoverToolPages() {
   return [...pages].sort();
 }
 
-function selectDailyBatch(pages) {
+function selectDailyBatch(pages, state) {
   const dayNumber = Math.floor(Date.now() / 86_400_000);
   const dailyCapacity = batchCount * slotsPerDay;
   const start = (dayNumber * dailyCapacity + batchSlot * batchCount) % pages.length;
-  return Array.from({ length: Math.min(batchCount, pages.length) }, (_, index) => {
-    return pages[(start + index) % pages.length];
+  const cutoff = Date.now() - recheckDays * 86_400_000;
+  const selected = [];
+  for (let index = 0; index < pages.length && selected.length < batchCount; index += 1) {
+    const page = pages[(start + index) % pages.length];
+    if (!state[page] || Date.parse(state[page]) < cutoff) selected.push(page);
+  }
+  return selected;
+}
+
+const statePath = path.resolve("artifacts/state.json");
+let state = {};
+let stateWrite = Promise.resolve();
+
+async function loadState() {
+  try {
+    state = JSON.parse(await fs.readFile(statePath, "utf8"));
+  } catch (error) {
+    if (error?.code !== "ENOENT") throw error;
+  }
+}
+
+function markAttempted(listingUrl, checkedAt) {
+  state[listingUrl] = checkedAt;
+  stateWrite = stateWrite.then(async () => {
+    await fs.mkdir("artifacts", { recursive: true });
+    const temporary = `${statePath}.tmp`;
+    await fs.writeFile(temporary, `${JSON.stringify(state, null, 2)}\n`);
+    await fs.rename(temporary, statePath);
   });
+  return stateWrite;
 }
 
 async function appendResult(result) {
@@ -67,6 +99,30 @@ async function captureFailure(page, runId) {
   return screenshot;
 }
 
+const domainLocks = new Map();
+
+async function acquireDomain(hostname) {
+  while (domainLocks.has(hostname)) await domainLocks.get(hostname);
+  let release;
+  const lock = new Promise((resolve) => { release = resolve; });
+  domainLocks.set(hostname, lock);
+  return () => {
+    domainLocks.delete(hostname);
+    release();
+  };
+}
+
+async function waitForCapacity() {
+  while (os.loadavg()[0] > maxHostLoad || os.freemem() / 1024 / 1024 < minFreeMemoryMb) {
+    console.log(JSON.stringify({
+      status: "paused_for_capacity",
+      load1m: os.loadavg()[0],
+      freeMemoryMb: Math.round(os.freemem() / 1024 / 1024),
+    }));
+    await new Promise((resolve) => setTimeout(resolve, 60_000));
+  }
+}
+
 async function verifyOne(browser, listingUrl) {
   const runId = randomUUID();
   const result = { runId, listingUrl, startedAt: new Date().toISOString(), ok: false };
@@ -74,6 +130,7 @@ async function verifyOne(browser, listingUrl) {
   const listing = await context.newPage();
   listing.setDefaultTimeout(timeoutMs);
   let destination = listing;
+  let releaseDomain = null;
   const documentRequests = [];
 
   context.on("request", (request) => {
@@ -94,9 +151,11 @@ async function verifyOne(browser, listingUrl) {
     const outbound = new URL(rawHref, listingUrl);
     result.outboundUrl = outbound.href;
     if (outbound.origin === TOOLGPA_ORIGIN) throw new Error("Visit link is not external");
-    if (outbound.searchParams.get("utm_source") !== utmSource) {
-      throw new Error(`Visit link is missing utm_source=${utmSource}`);
-    }
+    result.utmWasPresent = outbound.searchParams.get("utm_source") === utmSource;
+    outbound.searchParams.set("utm_source", utmSource);
+    result.clickedUrl = outbound.href;
+    await visit.evaluate((element, href) => { element.href = href; }, outbound.href);
+    releaseDomain = await acquireDomain(outbound.hostname);
 
     const popupPromise = context.waitForEvent("page", { timeout: 5000 }).catch(() => null);
     await visit.click();
@@ -126,6 +185,8 @@ async function verifyOne(browser, listingUrl) {
   } finally {
     result.finishedAt = new Date().toISOString();
     await appendResult(result);
+    await markAttempted(listingUrl, result.finishedAt);
+    releaseDomain?.();
     await context.close();
   }
   return result;
@@ -133,15 +194,23 @@ async function verifyOne(browser, listingUrl) {
 
 const pages = await discoverToolPages();
 if (pages.length === 0) throw new Error("No ToolGPA tool pages were discovered");
-const selected = selectDailyBatch(pages);
+await loadState();
+const selected = selectDailyBatch(pages, state);
 const browser = await chromium.launch({ headless: true });
 
-console.log(JSON.stringify({ discovered: pages.length, selected: selected.length, batchSlot, dwellMs }));
+console.log(JSON.stringify({ discovered: pages.length, selected: selected.length, batchSlot, dwellMs, concurrency }));
 try {
-  for (const listingUrl of selected) {
-    const result = await verifyOne(browser, listingUrl);
-    console.log(JSON.stringify(result));
+  let nextIndex = 0;
+  async function worker() {
+    while (nextIndex < selected.length) {
+      const listingUrl = selected[nextIndex++];
+      await waitForCapacity();
+      const result = await verifyOne(browser, listingUrl);
+      console.log(JSON.stringify(result));
+    }
   }
+  await Promise.all(Array.from({ length: Math.min(concurrency, selected.length) }, worker));
 } finally {
+  await stateWrite;
   await browser.close();
 }

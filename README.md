@@ -73,3 +73,20 @@ The workflow has a 30-minute ceiling per batch. At 80 unique links per day, the
 current 7,723-tool directory completes a rotation in roughly 97 days. A 1,000-link
 daily run with a 30-second dwell would require more than eight browser-hours per day
 and is not compatible with the intended free runner.
+
+## Dedicated-server deployment
+
+`compose.yaml` runs the monitor with two browser workers and hard limits of two CPU
+cores and 3 GB RAM. It schedules 2,575 unique listings per day, retains a persistent
+three-day state file, serializes visits to the same vendor domain, and pauses when
+host load or available memory crosses its safety threshold. The systemd unit and
+timer in `deploy/` run the container once daily at 00:30 UTC with a randomized delay.
+
+Always run a small manual batch first:
+
+```bash
+docker compose run --rm -e BATCH_COUNT=5 monitor
+```
+
+Review `artifacts/outbound-results.jsonl` and failure screenshots before enabling
+`toolgpa-monitor.timer`.

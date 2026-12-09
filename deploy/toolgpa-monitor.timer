@@ -1,0 +1,11 @@
+[Unit]
+Description=Run the ToolGPA Visit-link monitor daily
+
+[Timer]
+OnCalendar=*-*-* 00:30:00 UTC
+Persistent=true
+RandomizedDelaySec=15m
+Unit=toolgpa-monitor.service
+
+[Install]
+WantedBy=timers.target
