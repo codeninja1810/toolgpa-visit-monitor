@@ -45,6 +45,8 @@ def classify(row):
             return "legacy_false_alarm"
     if "too little visible content" in error:
         return "empty_or_blocked"
+    if "Visit gate requires" in error or "Visit gate has no usable" in error:
+        return "visit_gate"
     if "Timeout" in error or "timeout" in error:
         return "timeout"
     if "did not leave" in error:
@@ -57,6 +59,7 @@ def classify(row):
 ACTIONS = {
     "legacy_false_alarm": "No action. The detection rule was corrected after the first run.",
     "empty_or_blocked": "Open the saved screenshot and verify whether the vendor is broken, blocking automation, or rendering only after consent.",
+    "visit_gate": "Review the ToolGPA-owned gate. Configure an approved QA identity before testing submission; never use invented visitor information.",
     "timeout": "Retry once. If it repeats, inspect the vendor manually and consider a longer per-site timeout.",
     "click_did_not_leave": "Check the ToolGPA Visit link and popup/redirect behavior; update the listing if it returns to ToolGPA.",
     "toolgpa_listing": "Check the ToolGPA listing page itself and repair or remove the listing.",

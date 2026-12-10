@@ -145,6 +145,62 @@ async function waitForCapacity() {
   }
 }
 
+function isExternalPage(page) {
+  try {
+    return !page.isClosed()
+      && page.url() !== "about:blank"
+      && new URL(page.url()).origin !== TOOLGPA_ORIGIN;
+  } catch {
+    return false;
+  }
+}
+
+async function clickAndCaptureDestination(context, listing, control) {
+  const popupPromise = context.waitForEvent("page", { timeout: 5000 }).catch(() => null);
+  await control.click({ noWaitAfter: true });
+  const popup = await popupPromise;
+  if (popup) return popup;
+  await listing.waitForTimeout(750);
+  return context.pages().find(isExternalPage) ?? listing;
+}
+
+async function inspectVisitGate(listing, result) {
+  const gate = listing.locator('[role="dialog"]:visible, dialog[open]').first();
+  if (!await gate.isVisible().catch(() => false)) return null;
+
+  const text = (await gate.innerText().catch(() => "")).trim().slice(0, 2000);
+  if (!/(visit|continue|proceed|email|information|details|consent)/i.test(text)) return null;
+
+  const fields = await gate.locator("input, select, textarea").evaluateAll((elements) => (
+    elements
+      .filter((element) => element.getAttribute("type") !== "hidden")
+      .map((element) => ({
+        tag: element.tagName.toLowerCase(),
+        type: element.getAttribute("type") || null,
+        name: element.getAttribute("name") || null,
+        label: element.getAttribute("aria-label") || element.getAttribute("placeholder") || null,
+        required: element.hasAttribute("required"),
+      }))
+  ));
+
+  result.visitGate = { detected: true, text, fields };
+  const requestsInformation = fields.some((field) => (
+    field.required
+    || /^(email|tel|text|number|date)$/i.test(field.type ?? "")
+    || /(name|email|phone|company|role|information|details|consent)/i.test(`${field.name ?? ""} ${field.label ?? ""}`)
+  ));
+  if (requestsInformation || fields.length > 0) {
+    throw new Error("ToolGPA Visit gate requires user information or consent");
+  }
+
+  const continueControl = gate.getByRole("button", { name: /continue|visit|proceed|open/i }).first()
+    .or(gate.getByRole("link", { name: /continue|visit|proceed|open/i }).first());
+  if (!await continueControl.isVisible().catch(() => false)) {
+    throw new Error("ToolGPA Visit gate has no usable continue control");
+  }
+  return continueControl;
+}
+
 async function verifyOne(browser, listingUrl) {
   const runId = randomUUID();
   const result = { runId, listingUrl, startedAt: new Date().toISOString(), ok: false };
@@ -180,10 +236,13 @@ async function verifyOne(browser, listingUrl) {
     await visit.evaluate((element, href) => { element.href = href; }, outbound.href);
     releaseDomain = await acquireDomain(outbound.hostname);
 
-    const popupPromise = context.waitForEvent("page", { timeout: 5000 }).catch(() => null);
-    await visit.click();
-    const popup = await popupPromise;
-    if (popup) destination = popup;
+    destination = await clickAndCaptureDestination(context, listing, visit);
+    if (!isExternalPage(destination)) {
+      const continueControl = await inspectVisitGate(listing, result);
+      if (continueControl) {
+        destination = await clickAndCaptureDestination(context, listing, continueControl);
+      }
+    }
     await destination.waitForLoadState("domcontentloaded", { timeout: timeoutMs });
     await destination.waitForTimeout(1500);
 
