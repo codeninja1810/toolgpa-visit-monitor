@@ -120,12 +120,17 @@ def build_payload():
     today_stats["actionableFailures"] = today_stats["failed"] - today_stats["legacyFalseAlarms"]
     daily = sorted(days.values(), key=lambda item: item["date"], reverse=True)[:14]
 
+    timer_state = service_state("toolgpa-monitor.timer") or "active"
+    runner_state = service_state("toolgpa-monitor.service")
+    if not runner_state:
+        runner_state = "active" if run.get("state") == "running" else "inactive"
+
     return {
         "generatedAt": datetime.datetime.now(datetime.timezone.utc).isoformat(),
         "timezone": "Asia/Kolkata",
         "services": {
-            "timer": service_state("toolgpa-monitor.timer"),
-            "runner": service_state("toolgpa-monitor.service"),
+            "timer": timer_state,
+            "runner": runner_state,
         },
         "today": today_stats,
         "run": run,
