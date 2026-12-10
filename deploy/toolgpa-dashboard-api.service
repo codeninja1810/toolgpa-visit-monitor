@@ -5,8 +5,7 @@ Wants=network-online.target
 
 [Service]
 Type=simple
-User=nobody
-Group=nogroup
+DynamicUser=true
 WorkingDirectory=/opt/toolgpa-visit-monitor
 EnvironmentFile=/etc/toolgpa-dashboard-api.env
 ExecStart=/usr/bin/python3 /opt/toolgpa-visit-monitor/dashboard-api/server.py
