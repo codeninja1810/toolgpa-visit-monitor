@@ -175,6 +175,9 @@ async function verifyOne(browser, listingUrl) {
 
     result.finalUrl = destination.url();
     result.redirectChain = documentRequests;
+    if (new URL(result.finalUrl).origin === TOOLGPA_ORIGIN) {
+      throw new Error("Visit click did not leave the ToolGPA listing");
+    }
     result.utmCarried = documentRequests.some((requestUrl) => {
       try {
         const request = new URL(requestUrl);
