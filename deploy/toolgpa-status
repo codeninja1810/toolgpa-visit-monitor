@@ -1,0 +1,37 @@
+#!/usr/bin/env python3
+import collections
+import datetime
+import json
+import pathlib
+import subprocess
+
+RESULTS = pathlib.Path("/opt/toolgpa-visit-monitor/artifacts/outbound-results.jsonl")
+
+rows = []
+if RESULTS.exists():
+    with RESULTS.open() as handle:
+        rows = [json.loads(line) for line in handle if line.strip()]
+
+today = datetime.datetime.now(datetime.timezone.utc).date().isoformat()
+today_rows = [row for row in rows if row.get("startedAt", "").startswith(today)]
+errors = collections.Counter(row.get("error", "Unknown error") for row in today_rows if not row.get("ok"))
+
+def systemctl(*args):
+    return subprocess.run(
+        ["systemctl", *args], capture_output=True, text=True, check=False
+    ).stdout.strip()
+
+summary = {
+    "utcDate": today,
+    "timer": systemctl("is-active", "toolgpa-monitor.timer"),
+    "runner": systemctl("is-active", "toolgpa-monitor.service"),
+    "today": {
+        "checked": len(today_rows),
+        "passed": sum(row.get("ok") is True for row in today_rows),
+        "failed": sum(row.get("ok") is not True for row in today_rows),
+    },
+    "totalRecorded": len(rows),
+    "topFailureReasons": dict(errors.most_common(5)),
+}
+
+print(json.dumps(summary, indent=2))

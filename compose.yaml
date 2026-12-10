@@ -10,7 +10,7 @@ services:
       DWELL_MS: "30000"
       NAVIGATION_TIMEOUT_MS: "20000"
       UTM_SOURCE: "toolgpa"
-      MAX_HOST_LOAD: "2"
+      MAX_HOST_LOAD: "6"
       MIN_FREE_MEMORY_MB: "2048"
     volumes:
       - ./artifacts:/app/artifacts

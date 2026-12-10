@@ -57,15 +57,19 @@ async function discoverToolPages() {
 
 function selectDailyBatch(pages, state) {
   const dayNumber = Math.floor(Date.now() / 86_400_000);
+  const today = new Date().toISOString().slice(0, 10);
+  const attemptedToday = Object.values(state)
+    .filter((checkedAt) => checkedAt?.startsWith(today)).length;
+  const remainingToday = Math.max(0, batchCount - attemptedToday);
   const dailyCapacity = batchCount * slotsPerDay;
   const start = (dayNumber * dailyCapacity + batchSlot * batchCount) % pages.length;
   const cutoff = Date.now() - recheckDays * 86_400_000;
   const selected = [];
-  for (let index = 0; index < pages.length && selected.length < batchCount; index += 1) {
+  for (let index = 0; index < pages.length && selected.length < remainingToday; index += 1) {
     const page = pages[(start + index) % pages.length];
     if (!state[page] || Date.parse(state[page]) < cutoff) selected.push(page);
   }
-  return selected;
+  return { selected, attemptedToday, remainingToday };
 }
 
 const statePath = path.resolve("artifacts/state.json");
@@ -186,7 +190,9 @@ async function verifyOne(browser, listingUrl) {
     if (result.bodyCharacters < 100) throw new Error("Destination rendered too little visible content");
 
     const visibleText = (await destination.locator("body").innerText()).slice(0, 5000);
-    result.suspiciousContent = /\b(404|not found|access denied|domain for sale|parked domain)\b/i.test(visibleText);
+    const errorTitle = /^\s*(404|403|not found|access denied|error)\b/i.test(result.title);
+    const parkedPage = /\b(domain (?:is )?for sale|buy this domain|parked domain)\b/i.test(visibleText);
+    result.suspiciousContent = errorTitle || parkedPage;
     if (result.suspiciousContent) throw new Error("Destination appears to show an error or parked page");
 
     await destination.evaluate(() => window.scrollTo({ top: document.body.scrollHeight, behavior: "smooth" }));
@@ -210,10 +216,18 @@ async function verifyOne(browser, listingUrl) {
 const pages = await discoverToolPages();
 if (pages.length === 0) throw new Error("No ToolGPA tool pages were discovered");
 await loadState();
-const selected = selectDailyBatch(pages, state);
+const { selected, attemptedToday, remainingToday } = selectDailyBatch(pages, state);
 const browser = await chromium.launch({ headless: true });
 
-console.log(JSON.stringify({ discovered: pages.length, selected: selected.length, batchSlot, dwellMs, concurrency }));
+console.log(JSON.stringify({
+  discovered: pages.length,
+  attemptedToday,
+  remainingToday,
+  selected: selected.length,
+  batchSlot,
+  dwellMs,
+  concurrency,
+}));
 try {
   let nextIndex = 0;
   async function worker() {

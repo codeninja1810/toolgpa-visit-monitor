@@ -85,7 +85,8 @@ three-day state file, serializes visits to the same vendor domain, and pauses wh
 host load or available memory crosses its safety threshold. The systemd unit and
 timer in `deploy/` run the container once daily at 00:30 UTC with a randomized delay.
 Failure screenshots are retained for 14 days, while the JSONL result log is rotated
-at 100 MB.
+at 100 MB. Restarts count checks already completed that UTC day, so they do not
+start another full 2,700-page batch.
 
 Always run a small manual batch first:
 
