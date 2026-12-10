@@ -1,0 +1,5 @@
+@toolgpa_dashboard_api path /toolgpa-monitor-api/v1/status
+handle @toolgpa_dashboard_api {
+	uri strip_prefix /toolgpa-monitor-api
+	reverse_proxy 127.0.0.1:8790
+}

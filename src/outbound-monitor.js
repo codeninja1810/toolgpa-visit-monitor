@@ -74,8 +74,10 @@ function selectDailyBatch(pages, state) {
 }
 
 const statePath = path.resolve("artifacts/state.json");
+const runStatusPath = path.resolve("artifacts/run-status.json");
 let state = {};
 let stateWrite = Promise.resolve();
+let statusWrite = Promise.resolve();
 
 async function loadState() {
   try {
@@ -99,6 +101,17 @@ function markAttempted(listingUrl, checkedAt) {
 async function appendResult(result) {
   await fs.mkdir("artifacts", { recursive: true });
   await fs.appendFile("artifacts/outbound-results.jsonl", `${JSON.stringify(result)}\n`);
+}
+
+function writeRunStatus(status) {
+  status.updatedAt = new Date().toISOString();
+  statusWrite = statusWrite.then(async () => {
+    await fs.mkdir("artifacts", { recursive: true });
+    const temporary = `${runStatusPath}.tmp`;
+    await fs.writeFile(temporary, `${JSON.stringify(status, null, 2)}\n`);
+    await fs.rename(temporary, runStatusPath);
+  });
+  return statusWrite;
 }
 
 async function captureFailure(page, runId) {
@@ -222,6 +235,20 @@ if (pages.length === 0) throw new Error("No ToolGPA tool pages were discovered")
 await loadState();
 const { selected, attemptedToday, remainingToday } = selectDailyBatch(pages, state);
 const browser = await chromium.launch({ headless: true });
+const runStatus = {
+  runId: randomUUID(),
+  state: "running",
+  startedAt: new Date().toISOString(),
+  discovered: pages.length,
+  dailyTarget: batchCount,
+  attemptedBeforeRun: attemptedToday,
+  selected: selected.length,
+  processed: 0,
+  passed: 0,
+  failed: 0,
+  concurrency,
+};
+await writeRunStatus(runStatus);
 
 console.log(JSON.stringify({
   discovered: pages.length,
@@ -239,11 +266,28 @@ try {
       const listingUrl = selected[nextIndex++];
       await waitForCapacity();
       const result = await verifyOne(browser, listingUrl);
+      runStatus.processed += 1;
+      runStatus[result.ok ? "passed" : "failed"] += 1;
+      runStatus.lastResult = {
+        listingUrl: result.listingUrl,
+        ok: result.ok,
+        finishedAt: result.finishedAt,
+        error: result.error ?? null,
+      };
+      await writeRunStatus(runStatus);
       console.log(JSON.stringify(result));
     }
   }
   await Promise.all(Array.from({ length: Math.min(concurrency, selected.length) }, worker));
+  runStatus.state = "completed";
+} catch (error) {
+  runStatus.state = "failed";
+  runStatus.error = error instanceof Error ? error.message : String(error);
+  throw error;
 } finally {
+  runStatus.finishedAt = new Date().toISOString();
+  await writeRunStatus(runStatus);
   await stateWrite;
+  await statusWrite;
   await browser.close();
 }

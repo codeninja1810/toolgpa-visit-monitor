@@ -1,0 +1,22 @@
+[Unit]
+Description=ToolGPA dashboard read-only API
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=nobody
+Group=nogroup
+WorkingDirectory=/opt/toolgpa-visit-monitor
+EnvironmentFile=/etc/toolgpa-dashboard-api.env
+ExecStart=/usr/bin/python3 /opt/toolgpa-visit-monitor/dashboard-api/server.py
+Restart=on-failure
+RestartSec=5
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+RestrictAddressFamilies=AF_INET AF_UNIX
+
+[Install]
+WantedBy=multi-user.target
