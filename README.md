@@ -83,7 +83,9 @@ CPU cores and 4 GB RAM. It schedules up to 2,700 unique listings per day, enough
 cover the current 8,060-page directory within three days. It retains a persistent
 three-calendar-day state file, serializes visits to the same vendor domain, and pauses when
 host load or available memory crosses its safety threshold. The systemd unit and
-timer in `deploy/` run the container once daily at 00:30 UTC with a randomized delay.
+timer in `deploy/` starts the container once daily after 00:15 UTC with a fresh
+random delay of up to 90 minutes. Each worker also waits a random 2–12 seconds
+between checks and observes each destination for a random 30–45 seconds.
 Failure screenshots are retained for 14 days, while the JSONL result log is rotated
 at 100 MB. Restarts count checks already completed that UTC day, so they do not
 start another full 2,700-page batch.

@@ -26,9 +26,19 @@ const concurrency = integer("CONCURRENCY", 2, 1, 4);
 const recheckDays = integer("RECHECK_DAYS", 3, 1, 365);
 const maxHostLoad = integer("MAX_HOST_LOAD", 2, 1, 32);
 const minFreeMemoryMb = integer("MIN_FREE_MEMORY_MB", 2048, 256, 65536);
-const dwellMs = integer("DWELL_MS", 30000, 5000, 120000);
+const legacyDwellMs = integer("DWELL_MS", 30000, 5000, 120000);
+const dwellMinMs = integer("DWELL_MIN_MS", legacyDwellMs, 5000, 120000);
+const dwellMaxMs = integer("DWELL_MAX_MS", legacyDwellMs, 5000, 120000);
+const paceMinMs = integer("PACE_MIN_MS", 0, 0, 60000);
+const paceMaxMs = integer("PACE_MAX_MS", 0, 0, 60000);
 const timeoutMs = integer("NAVIGATION_TIMEOUT_MS", 20000, 5000, 60000);
 const utmSource = process.env.UTM_SOURCE?.trim() || "toolgpa";
+if (dwellMaxMs < dwellMinMs) throw new Error("DWELL_MAX_MS must be at least DWELL_MIN_MS");
+if (paceMaxMs < paceMinMs) throw new Error("PACE_MAX_MS must be at least PACE_MIN_MS");
+
+function randomInteger(min, max) {
+  return Math.floor(Math.random() * (max - min + 1)) + min;
+}
 
 function isToolgpaAttribution(value) {
   return value === utmSource || /^toolgpa(?:\.com)?$/i.test(value ?? "");
@@ -203,7 +213,13 @@ async function inspectVisitGate(listing, result) {
 
 async function verifyOne(browser, listingUrl) {
   const runId = randomUUID();
-  const result = { runId, listingUrl, startedAt: new Date().toISOString(), ok: false };
+  const result = {
+    runId,
+    listingUrl,
+    startedAt: new Date().toISOString(),
+    ok: false,
+    dwellMs: randomInteger(dwellMinMs, dwellMaxMs),
+  };
   const context = await browser.newContext();
   const listing = await context.newPage();
   listing.setDefaultTimeout(timeoutMs);
@@ -271,10 +287,11 @@ async function verifyOne(browser, listingUrl) {
     result.suspiciousContent = errorTitle || parkedPage;
     if (result.suspiciousContent) throw new Error("Destination appears to show an error or parked page");
 
+    const firstPause = Math.floor(result.dwellMs * (0.4 + Math.random() * 0.2));
     await destination.evaluate(() => window.scrollTo({ top: document.body.scrollHeight, behavior: "smooth" }));
-    await destination.waitForTimeout(Math.floor(dwellMs / 2));
+    await destination.waitForTimeout(firstPause);
     await destination.evaluate(() => window.scrollTo({ top: 0, behavior: "smooth" }));
-    await destination.waitForTimeout(Math.ceil(dwellMs / 2));
+    await destination.waitForTimeout(result.dwellMs - firstPause);
     result.ok = true;
   } catch (error) {
     result.error = error instanceof Error ? error.message : String(error);
@@ -306,6 +323,10 @@ const runStatus = {
   passed: 0,
   failed: 0,
   concurrency,
+  dwellMinMs,
+  dwellMaxMs,
+  paceMinMs,
+  paceMaxMs,
 };
 await writeRunStatus(runStatus);
 
@@ -315,7 +336,10 @@ console.log(JSON.stringify({
   remainingToday,
   selected: selected.length,
   batchSlot,
-  dwellMs,
+  dwellMinMs,
+  dwellMaxMs,
+  paceMinMs,
+  paceMaxMs,
   concurrency,
 }));
 try {
@@ -323,6 +347,8 @@ try {
   async function worker() {
     while (nextIndex < selected.length) {
       const listingUrl = selected[nextIndex++];
+      const paceMs = randomInteger(paceMinMs, paceMaxMs);
+      if (paceMs > 0) await new Promise((resolve) => setTimeout(resolve, paceMs));
       await waitForCapacity();
       const result = await verifyOne(browser, listingUrl);
       runStatus.processed += 1;

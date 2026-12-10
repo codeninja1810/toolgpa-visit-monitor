@@ -2,9 +2,10 @@
 Description=Run the ToolGPA Visit-link monitor daily
 
 [Timer]
-OnCalendar=*-*-* 00:30:00 UTC
+OnCalendar=*-*-* 00:15:00 UTC
 Persistent=true
-RandomizedDelaySec=15m
+RandomizedDelaySec=90m
+AccuracySec=1m
 Unit=toolgpa-monitor.service
 
 [Install]
