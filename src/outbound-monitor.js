@@ -63,11 +63,12 @@ function selectDailyBatch(pages, state) {
   const remainingToday = Math.max(0, batchCount - attemptedToday);
   const dailyCapacity = batchCount * slotsPerDay;
   const start = (dayNumber * dailyCapacity + batchSlot * batchCount) % pages.length;
-  const cutoff = Date.now() - recheckDays * 86_400_000;
+  const cutoffDay = new Date(Date.now() - recheckDays * 86_400_000)
+    .toISOString().slice(0, 10);
   const selected = [];
   for (let index = 0; index < pages.length && selected.length < remainingToday; index += 1) {
     const page = pages[(start + index) % pages.length];
-    if (!state[page] || Date.parse(state[page]) < cutoff) selected.push(page);
+    if (!state[page] || state[page].slice(0, 10) <= cutoffDay) selected.push(page);
   }
   return { selected, attemptedToday, remainingToday };
 }

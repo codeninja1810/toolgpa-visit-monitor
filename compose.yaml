@@ -5,19 +5,19 @@ services:
       BATCH_COUNT: "2700"
       BATCH_SLOT: "0"
       SLOTS_PER_DAY: "1"
-      CONCURRENCY: "2"
+      CONCURRENCY: "3"
       RECHECK_DAYS: "3"
       DWELL_MS: "30000"
       NAVIGATION_TIMEOUT_MS: "20000"
       UTM_SOURCE: "toolgpa"
-      MAX_HOST_LOAD: "6"
+      MAX_HOST_LOAD: "8"
       MIN_FREE_MEMORY_MB: "2048"
     volumes:
       - ./artifacts:/app/artifacts
-    cpus: 2.0
-    mem_limit: 3g
-    pids_limit: 512
-    shm_size: 1gb
+    cpus: 3.0
+    mem_limit: 4g
+    pids_limit: 768
+    shm_size: 1536mb
     security_opt:
       - no-new-privileges:true
     restart: "no"
