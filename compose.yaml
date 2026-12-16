@@ -2,7 +2,7 @@ services:
   monitor:
     build: .
     environment:
-      BATCH_COUNT: "2700"
+      BATCH_COUNT: "3400"
       BATCH_SLOT: "0"
       SLOTS_PER_DAY: "1"
       CONCURRENCY: "3"
@@ -12,6 +12,7 @@ services:
       PACE_MIN_MS: "2000"
       PACE_MAX_MS: "12000"
       NAVIGATION_TIMEOUT_MS: "20000"
+      CHECK_TIMEOUT_MS: "180000"
       UTM_SOURCE: "toolgpa"
       MAX_HOST_LOAD: "8"
       MIN_FREE_MEMORY_MB: "2048"

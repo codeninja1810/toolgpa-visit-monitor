@@ -19,7 +19,7 @@ function integer(name, fallback, min, max) {
   return value;
 }
 
-const batchCount = integer("BATCH_COUNT", 40, 1, 3000);
+const batchCount = integer("BATCH_COUNT", 40, 1, 4000);
 const batchSlot = integer("BATCH_SLOT", 0, 0, 10);
 const slotsPerDay = integer("SLOTS_PER_DAY", 2, 1, 12);
 const concurrency = integer("CONCURRENCY", 2, 1, 4);
@@ -32,6 +32,7 @@ const dwellMaxMs = integer("DWELL_MAX_MS", legacyDwellMs, 5000, 120000);
 const paceMinMs = integer("PACE_MIN_MS", 0, 0, 60000);
 const paceMaxMs = integer("PACE_MAX_MS", 0, 0, 60000);
 const timeoutMs = integer("NAVIGATION_TIMEOUT_MS", 20000, 5000, 60000);
+const checkTimeoutMs = integer("CHECK_TIMEOUT_MS", 180000, 60000, 600000);
 const utmSource = process.env.UTM_SOURCE?.trim() || "toolgpa";
 if (dwellMaxMs < dwellMinMs) throw new Error("DWELL_MAX_MS must be at least DWELL_MIN_MS");
 if (paceMaxMs < paceMinMs) throw new Error("PACE_MAX_MS must be at least PACE_MIN_MS");
@@ -221,6 +222,11 @@ async function verifyOne(browser, listingUrl) {
     dwellMs: randomInteger(dwellMinMs, dwellMaxMs),
   };
   const context = await browser.newContext();
+  let watchdogExpired = false;
+  const watchdog = setTimeout(() => {
+    watchdogExpired = true;
+    context.close().catch(() => {});
+  }, checkTimeoutMs);
   const listing = await context.newPage();
   listing.setDefaultTimeout(timeoutMs);
   let destination = listing;
@@ -294,14 +300,20 @@ async function verifyOne(browser, listingUrl) {
     await destination.waitForTimeout(result.dwellMs - firstPause);
     result.ok = true;
   } catch (error) {
-    result.error = error instanceof Error ? error.message : String(error);
+    result.error = watchdogExpired
+      ? `Check exceeded the ${checkTimeoutMs}ms safety limit`
+      : (error instanceof Error ? error.message : String(error));
     result.screenshot = await captureFailure(destination, runId);
   } finally {
+    clearTimeout(watchdog);
     result.finishedAt = new Date().toISOString();
     await appendResult(result);
     await markAttempted(listingUrl, result.finishedAt);
     releaseDomain?.();
-    await context.close();
+    await Promise.race([
+      context.close().catch(() => {}),
+      new Promise((resolve) => setTimeout(resolve, 5000)),
+    ]);
   }
   return result;
 }
@@ -327,6 +339,7 @@ const runStatus = {
   dwellMaxMs,
   paceMinMs,
   paceMaxMs,
+  checkTimeoutMs,
 };
 await writeRunStatus(runStatus);
 
@@ -340,6 +353,7 @@ console.log(JSON.stringify({
   dwellMaxMs,
   paceMinMs,
   paceMaxMs,
+  checkTimeoutMs,
   concurrency,
 }));
 try {

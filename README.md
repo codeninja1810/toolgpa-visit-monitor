@@ -79,13 +79,15 @@ and is not compatible with the intended free runner.
 ## Dedicated-server deployment
 
 `compose.yaml` runs the monitor with three browser workers and hard limits of three
-CPU cores and 4 GB RAM. It schedules up to 2,700 unique listings per day, enough to
-cover the current 8,060-page directory within three days. It retains a persistent
+CPU cores and 4 GB RAM. It schedules up to 3,400 unique listings per day, enough to
+cover the current 10,057-page directory within three days. It retains a persistent
 three-calendar-day state file, serializes visits to the same vendor domain, and pauses when
 host load or available memory crosses its safety threshold. The systemd unit and
 timer in `deploy/` starts the container once daily after 00:15 UTC with a fresh
 random delay of up to 90 minutes. Each worker also waits a random 2–12 seconds
 between checks and observes each destination for a random 30–45 seconds.
+Every check has a three-minute watchdog, while systemd restarts an abnormal run and
+enforces a 23-hour ceiling so one vendor cannot block later daily schedules.
 Failure screenshots are retained for 14 days, while the JSONL result log is rotated
 at 100 MB. Restarts count checks already completed that UTC day, so they do not
 start another full 2,700-page batch.
