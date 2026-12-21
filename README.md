@@ -10,6 +10,10 @@ Tool pages are discovered recursively from ToolGPA's main sitemap index. Missing
 child maps are logged and skipped, while the run continues when other valid maps
 remain available.
 
+When ToolGPA shows its evaluation/deal popup, the monitor uses the privacy-preserving
+“No thanks” route and records that the gate was encountered. It never enters or
+submits visitor information.
+
 ## Safety boundaries
 
 - Only exact hosts in `ALLOWED_HOSTS` may be opened as top-level pages.

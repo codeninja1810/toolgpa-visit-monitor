@@ -192,6 +192,18 @@ async function clickAndCaptureDestination(context, listing, control) {
 }
 
 async function inspectVisitGate(listing, result) {
+  const declineOffer = listing.getByRole("button", {
+    name: /no thanks|figure it out myself|continue without/i,
+  }).first();
+  if (await declineOffer.isVisible().catch(() => false)) {
+    result.visitGate = {
+      detected: true,
+      mode: "declined_information_offer",
+      fields: [],
+    };
+    return declineOffer;
+  }
+
   const gate = listing.locator('[role="dialog"]:visible, dialog[open]').first();
   if (!await gate.isVisible().catch(() => false)) return null;
 
