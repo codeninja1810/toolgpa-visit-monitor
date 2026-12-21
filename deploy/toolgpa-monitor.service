@@ -17,7 +17,7 @@ TimeoutStartSec=infinity
 TimeoutStopSec=2m
 RuntimeMaxSec=23h
 Restart=on-failure
-RestartSec=1m
+RestartSec=15m
 
 [Install]
 WantedBy=multi-user.target

@@ -6,6 +6,10 @@ external destination, verifies meaningful page content rendered, scrolls, waits,
 and records the result. This is functional monitoring, not traffic generation or
 load testing.
 
+Tool pages are discovered recursively from ToolGPA's main sitemap index. Missing
+child maps are logged and skipped, while the run continues when other valid maps
+remain available.
+
 ## Safety boundaries
 
 - Only exact hosts in `ALLOWED_HOSTS` may be opened as top-level pages.
@@ -79,8 +83,8 @@ and is not compatible with the intended free runner.
 ## Dedicated-server deployment
 
 `compose.yaml` runs the monitor with three browser workers and hard limits of three
-CPU cores and 4 GB RAM. It schedules up to 3,500 unique listings per day, enough to
-cover the current 10,236-page directory within three days with modest growth room.
+CPU cores and 4 GB RAM. It schedules up to 4,000 unique listings per day, enough to
+cover the current 11,863-page directory within three days with modest growth room.
 It retains a persistent
 three-calendar-day state file, serializes visits to the same vendor domain, and pauses when
 host load or available memory crosses its safety threshold. The systemd unit and

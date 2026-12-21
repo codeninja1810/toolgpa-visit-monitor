@@ -5,11 +5,7 @@ import { randomUUID } from "node:crypto";
 import { chromium } from "playwright";
 
 const TOOLGPA_ORIGIN = "https://toolgpa.com";
-const SITEMAPS = [
-  `${TOOLGPA_ORIGIN}/sitemap.xml`,
-  `${TOOLGPA_ORIGIN}/sitemaps/compare/sitemap.xml`,
-  `${TOOLGPA_ORIGIN}/sitemaps/sales/sitemap.xml`,
-];
+const SITEMAP_ROOT = `${TOOLGPA_ORIGIN}/sitemap.xml`;
 
 function integer(name, fallback, min, max) {
   const value = Number.parseInt(process.env[name] ?? String(fallback), 10);
@@ -52,14 +48,34 @@ async function fetchText(url) {
 }
 
 async function discoverToolPages() {
-  const xmlDocuments = await Promise.all(SITEMAPS.map(fetchText));
   const pages = new Set();
-  for (const xml of xmlDocuments) {
-    for (const match of xml.matchAll(/<loc>([^<]+)<\/loc>/g)) {
-      const normalized = match[1].replace("http://localhost:3000", TOOLGPA_ORIGIN);
-      const url = new URL(normalized);
-      if (url.origin === TOOLGPA_ORIGIN && /^\/tools\/[^/]+\/?$/.test(url.pathname)) {
-        pages.add(`${TOOLGPA_ORIGIN}${url.pathname.replace(/\/$/, "")}`);
+  const pending = [SITEMAP_ROOT];
+  const seenSitemaps = new Set(pending);
+
+  while (pending.length > 0) {
+    const batch = pending.splice(0, 12);
+    const documents = await Promise.allSettled(batch.map(fetchText));
+    for (let index = 0; index < documents.length; index += 1) {
+      const document = documents[index];
+      if (document.status === "rejected") {
+        console.warn(JSON.stringify({
+          status: "sitemap_unavailable",
+          url: batch[index],
+          error: document.reason instanceof Error ? document.reason.message : String(document.reason),
+        }));
+        continue;
+      }
+      for (const match of document.value.matchAll(/<loc>([^<]+)<\/loc>/g)) {
+        const normalized = match[1].replace("http://localhost:3000", TOOLGPA_ORIGIN);
+        const url = new URL(normalized);
+        if (url.origin !== TOOLGPA_ORIGIN) continue;
+        if (/^\/tools\/[^/]+\/?$/.test(url.pathname)) {
+          pages.add(`${TOOLGPA_ORIGIN}${url.pathname.replace(/\/$/, "")}`);
+        } else if (url.pathname.endsWith(".xml") && !seenSitemaps.has(url.href)) {
+          if (seenSitemaps.size >= 100) throw new Error("Sitemap index exceeded the 100-file safety limit");
+          seenSitemaps.add(url.href);
+          pending.push(url.href);
+        }
       }
     }
   }
